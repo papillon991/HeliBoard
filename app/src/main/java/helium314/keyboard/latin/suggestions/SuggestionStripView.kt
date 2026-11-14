@@ -23,7 +23,9 @@ import android.view.View
 import android.view.View.OnLongClickListener
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
+import android.widget.HorizontalScrollView
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RelativeLayout
 import android.widget.TextView
@@ -39,6 +41,7 @@ import helium314.keyboard.latin.R
 import helium314.keyboard.latin.common.ColorType
 import helium314.keyboard.latin.common.Colors
 import helium314.keyboard.latin.common.Constants
+import helium314.keyboard.latin.common.PixelColors
 import helium314.keyboard.latin.define.DebugFlags
 import helium314.keyboard.latin.settings.DebugSettings
 import helium314.keyboard.latin.settings.Defaults
@@ -101,6 +104,11 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             colors.setBackground(word, ColorType.STRIP_BACKGROUND)
             wordViews.add(word)
             val divider = inflater.inflate(R.layout.suggestion_divider, null)
+            if (colors is PixelColors && divider is ImageView) {
+                // the style's divider is black at 15%, which does not show on the bakelite strip
+                divider.setImageDrawable(colors.stripDivider())
+                divider.scaleType = ImageView.ScaleType.CENTER // not stretched: its cells stay whole
+            }
             dividerViews.add(divider)
             val info = TextView(context, null, R.attr.suggestionWordStyle)
             info.setTextColor(colors.get(ColorType.KEY_TEXT))
@@ -114,6 +122,9 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     // toolbar views, drawables and setup
     private val toolbar: ViewGroup = findViewById(R.id.toolbar)
     private val toolbarContainer: View = findViewById(R.id.toolbar_container)
+    private val toolbarRow2: LinearLayout = findViewById(R.id.toolbar_row2)
+    private val twoToolbarRows = Settings.getValues().mToolbarTwoRows
+    private val toolbarKeys = mutableListOf<View>() // in the order of the settings, for spreading them over the rows
     private val pinnedKeys: ViewGroup = findViewById(R.id.pinned_keys)
     private val suggestionsStrip: ViewGroup = findViewById(R.id.suggestions_strip)
     private val toolbarExpandKey = findViewById<ImageButton>(R.id.suggestions_strip_toolbar_key)
@@ -127,6 +138,8 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         resources.getDimensionPixelSize(R.dimen.config_suggestions_strip_edge_key_width),
         LinearLayout.LayoutParams.MATCH_PARENT
     )
+    // fork: with two rows the keys share the width of their row evenly
+    private val twoRowsKeyLayoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
 
     init {
         val colors = Settings.getValues().mColors
@@ -155,9 +168,19 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         // toolbar keys setup (no need to hide them any more when locked, because then suggestion strip is gone anyway
         for (key in getEnabledToolbarKeys(context.prefs())) {
             val button = createToolbarKey(context, key)
-            button.layoutParams = toolbarKeyLayoutParams
+            button.layoutParams = if (twoToolbarRows) twoRowsKeyLayoutParams else toolbarKeyLayoutParams
+            if (twoToolbarRows) button.minimumWidth = 0 // the style's minimum would push the last keys out of the row
             setupKey(button, colors)
+            toolbarKeys.add(button)
             toolbar.addView(button)
+        }
+        if (twoToolbarRows) {
+            // both rows as wide as the strip, nothing to scroll
+            (toolbarContainer as HorizontalScrollView).isFillViewport = true
+            toolbarContainer.isHorizontalScrollBarEnabled = false
+            (toolbar.parent as View).layoutParams.width = LayoutParams.MATCH_PARENT
+            toolbar.layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
+            toolbarRow2.isVisible = true
         }
         for (pinnedKey in getPinnedToolbarKeys(context.prefs())) {
             val button = createToolbarKey(context, pinnedKey)
@@ -289,6 +312,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     override fun onSharedPreferenceChanged(prefs: SharedPreferences, key: String?) {
         setToolbarButtonsActivatedStateOnPrefChange(pinnedKeys, key)
         setToolbarButtonsActivatedStateOnPrefChange(toolbar, key)
+        setToolbarButtonsActivatedStateOnPrefChange(toolbarRow2, key)
         if (key == Settings.PREF_ALWAYS_INCOGNITO_MODE)
             GlobalScope.launch { delay(10); withContext(Dispatchers.Main) { updateKeys() } }
     }
@@ -366,16 +390,16 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         val tag = view.tag as? ToolbarKey ?: return
         if (!Settings.getValues().mQuickPinToolbarKeys || view.parent === pinnedKeys) {
             onLongClickToolbarKey(view) { code, isRepeat -> listener.onCodeInput(code, Constants.SUGGESTION_STRIP_COORDINATE, Constants.SUGGESTION_STRIP_COORDINATE, isRepeat) }
-        } else if (view.parent === toolbar) {
+        } else if (view.parent === toolbar || view.parent === toolbarRow2) {
             AudioAndHapticFeedbackManager.getInstance().performHapticFeedback(this, HapticEvent.KEY_LONG_PRESS)
             val pinnedKeyView = pinnedKeys.findViewWithTag<View>(tag)
             if (pinnedKeyView == null) {
                 addKeyToPinnedKeys(tag)
-                toolbar.findViewWithTag<View>(tag).background = enabledToolKeyBackground
+                findToolbarKey<View>(tag)?.background = enabledToolKeyBackground
                 addPinnedKey(context.prefs(), tag)
             } else {
                 removePinnedKey(context.prefs(), tag)
-                toolbar.findViewWithTag<View>(tag).background = defaultToolbarBackground.constantState?.newDrawable(resources)
+                findToolbarKey<View>(tag)?.background = defaultToolbarBackground.constantState?.newDrawable(resources)
                 pinnedKeys.removeView(pinnedKeyView)
             }
         }
@@ -500,8 +524,9 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
 
     fun updateVoiceKey() {
         val show = Settings.getValues().mShowsVoiceInputKey
-        toolbar.findViewWithTag<View>(ToolbarKey.VOICE)?.isVisible = show
+        findToolbarKey<View>(ToolbarKey.VOICE)?.isVisible = show
         pinnedKeys.findViewWithTag<View>(ToolbarKey.VOICE)?.isVisible = show
+        if (twoToolbarRows) spreadToolbarKeys()
     }
 
     private fun updateKeys() {
@@ -522,8 +547,23 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         isExternalSuggestionVisible = false
     }
 
+    private fun <T : View> findToolbarKey(tag: ToolbarKey): T? =
+        toolbar.findViewWithTag(tag) ?: toolbarRow2.findViewWithTag(tag)
+
+    // fork: the first half of the shown keys in the upper row, the rest below (the upper row gets the odd one)
+    private fun spreadToolbarKeys() {
+        toolbar.removeAllViews()
+        toolbarRow2.removeAllViews()
+        val inUpperRow = (toolbarKeys.count { it.isVisible } + 1) / 2
+        var shown = 0
+        for (key in toolbarKeys) {
+            if (key.isVisible && shown++ < inUpperRow) toolbar.addView(key)
+            else toolbarRow2.addView(key)
+        }
+    }
+
     private fun addKeyToPinnedKeys(pinnedKey: ToolbarKey) {
-        val original = toolbar.findViewWithTag<ImageButton>(pinnedKey) ?: return
+        val original = findToolbarKey<ImageButton>(pinnedKey) ?: return
         // copy the original key to a new ImageButton
         val copy = ImageButton(context, null, R.attr.suggestionWordStyle)
         copy.tag = pinnedKey

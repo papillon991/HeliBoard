@@ -33,12 +33,28 @@
             android:layout_height="match_parent"
             android:scrollbarThumbHorizontal="@color/toolbar_scrollbar"
             android:visibility="gone">
+            <!-- fork: the second row is only used with the two toolbar rows setting -->
             <LinearLayout
-                android:id="@+id/toolbar"
+                android:id="@+id/toolbar_rows"
                 android:layout_width="wrap_content"
                 android:layout_height="match_parent"
-                android:orientation="horizontal"
-                style="?attr/suggestionWordStyle">
+                android:orientation="vertical">
+                <LinearLayout
+                    android:id="@+id/toolbar"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:orientation="horizontal"
+                    style="?attr/suggestionWordStyle">
+                </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/toolbar_row2"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:orientation="horizontal"
+                    android:visibility="gone"
+                    style="?attr/suggestionWordStyle">
+                </LinearLayout>
             </LinearLayout>
         </HorizontalScrollView>
         <!-- Provide audio and haptic feedback by ourselves based on the keyboard settings.

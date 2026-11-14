@@ -53,6 +53,7 @@ fun ToolbarScreen(
              ToolbarMode.EXPANDABLE, ToolbarMode.TOOLBAR_KEYS -> Settings.PREF_TOOLBAR_KEYS
              else -> null
         },
+        if (toolbarMode == ToolbarMode.TOOLBAR_KEYS) Settings.PREF_TOOLBAR_TWO_ROWS else null,
         when (toolbarMode) {
             ToolbarMode.EXPANDABLE, ToolbarMode.SUGGESTION_STRIP -> Settings.PREF_PINNED_TOOLBAR_KEYS
             else -> null
@@ -129,6 +130,12 @@ fun createToolbarSettings(context: Context) = listOf(
     Setting(context, Settings.PREF_AUTO_HIDE_TOOLBAR, R.string.auto_hide_toolbar, R.string.auto_hide_toolbar_summary)
     {
         SwitchPreference(it, Defaults.PREF_AUTO_HIDE_TOOLBAR)
+    },
+    Setting(context, Settings.PREF_TOOLBAR_TWO_ROWS, R.string.toolbar_two_rows, R.string.toolbar_two_rows_summary)
+    {
+        SwitchPreference(it, Defaults.PREF_TOOLBAR_TWO_ROWS) {
+            KeyboardSwitcher.getInstance().setThemeNeedsReload() // the strip and the keyboard below change height
+        }
     },
     Setting(context, Settings.PREF_SHOW_ONLY_TOOLBAR_WITH_HARDWARE_KEYBOARD,
         R.string.toolbar_only_with_hw_keyboard, R.string.toolbar_only_with_hw_keyboard_summary)
