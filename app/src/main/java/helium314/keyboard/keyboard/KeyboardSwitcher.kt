@@ -301,10 +301,20 @@ class KeyboardSwitcher private constructor() {
 
     fun updateSoftInputWindowLayoutParameters() = latinIME.updateSoftInputWindowLayoutParameters(inputView?.root)
 
+    // fork: the two toolbar rows only show above letters, the emoji and clipboard strips keep one row
+    private fun setStripHeight(inputView: InputViewBinding, twoRows: Boolean) {
+        val strip = inputView.stripContainer
+        val height = strip.resources.getDimensionPixelSize(R.dimen.config_suggestions_strip_height) * (if (twoRows) 2 else 1)
+        if (strip.layoutParams.height == height) return
+        strip.layoutParams.height = height
+        strip.requestLayout()
+    }
+
     private fun setMainKeyboardFrame(settingsValues: SettingsValues, toggleState: KeyboardSwitchState) {
         val inputView = inputView ?: return
         val isGone = isImeSuppressedByHardwareKeyboard(settingsValues, toggleState)
         inputView.stripContainer.isVisible = latinIME.hasSuggestionStripView()
+        setStripHeight(inputView, settingsValues.mToolbarTwoRows)
         PointerTracker.switchTo(inputView.keyboardView)
         inputView.keyboardView.isGone = isGone
         inputView.keyboardFrame.isGone = isGone
@@ -565,6 +575,7 @@ class KeyboardSwitcher private constructor() {
             inputView.keyboardView.isGone = true
             inputView.suggestionStripView.isGone = true
             inputView.stripContainer.isVisible = Settings.getValues().isSecondaryStripVisible
+            setStripHeight(inputView, false)
             inputView.clipboardStripScrollView.isGone = true
             inputView.emojiTabStrip.isGone = false
             clipboardHistory?.isGone = true
@@ -573,6 +584,8 @@ class KeyboardSwitcher private constructor() {
                 latinIME.currentInputEditorInfo, latinIME.mKeyboardActionListener
             )
             inputView.emojiPalettesView.isGone = false
+            // fork: a view that was gone when the window insets came missed the navigation bar padding, so it was too low
+            inputView.emojiPalettesView.requestApplyInsets()
         }
 
         override fun setClipboardKeyboard() {
@@ -586,6 +599,7 @@ class KeyboardSwitcher private constructor() {
             inputView.emojiTabStrip.isGone = true
             inputView.suggestionStripView.isGone = true
             inputView.stripContainer.isVisible = Settings.getValues().isSecondaryStripVisible
+            setStripHeight(inputView, false)
             inputView.clipboardStripScrollView.post { inputView.clipboardStripScrollView.fullScroll(HorizontalScrollView.FOCUS_RIGHT) }
             inputView.clipboardStripScrollView.isGone = false
             emojiPalettes?.isGone = true
@@ -594,6 +608,8 @@ class KeyboardSwitcher private constructor() {
                 latinIME.currentInputEditorInfo, latinIME.mKeyboardActionListener
             )
             inputView.clipboardHistoryView.isGone = false
+            // fork: see setEmojiKeyboard
+            inputView.clipboardHistoryView.requestApplyInsets()
         }
 
         override fun setNumpadKeyboard() {

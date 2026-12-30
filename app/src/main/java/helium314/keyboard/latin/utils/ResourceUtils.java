@@ -65,7 +65,14 @@ public final class ResourceUtils {
             // Small adjustment to match the height of the main keyboard which has a hidden strip container.
             return keyboardHeight - (int) res.getDimension(R.dimen.config_suggestions_strip_height);
         }
-        return keyboardHeight;
+        // fork: the strip only has two rows above the main keyboard, so emojis and clipboard take the second one
+        // to keep the keyboard as high as it is with letters
+        return keyboardHeight + getToolbarSecondRowHeight(res, settingsValues);
+    }
+
+    // fork: what the second toolbar row adds above the main keyboard
+    public static int getToolbarSecondRowHeight(final Resources res, final SettingsValues settingsValues) {
+        return settingsValues.mToolbarTwoRows ? (int) res.getDimension(R.dimen.config_suggestions_strip_height) : 0;
     }
 
     public static int getKeyboardHeight(Resources res, SettingsValues settingsValues) {
